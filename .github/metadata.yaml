@@ -1,0 +1,5 @@
+description: "Parsing and validating canonical agent-skill documents"
+homepage: "https://rule.codes"
+readme:
+  family: E
+layer: compositions
