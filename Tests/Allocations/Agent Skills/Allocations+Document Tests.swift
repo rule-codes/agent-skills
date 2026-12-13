@@ -15,7 +15,7 @@
             The body of the skill.
             """
 
-        /// A canonical document keeps its name inline and makes its description and its body: two allocations.
+        // CEILING: A canonical document keeps its name inline and makes its description and its body: two allocations.
         @Test
         func `AgentSkills.Document.init(source:expectedName:) parses a canonical document`() {
             Self.record("AgentSkills.Document.init(source:expectedName:)", expected: 2) {

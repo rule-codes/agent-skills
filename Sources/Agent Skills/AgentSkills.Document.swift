@@ -162,7 +162,6 @@ extension AgentSkills.Document {
         return value[start..<end]
     }
 
-    /// The body as its lines joined by `\n`, so `\r\n` and `\r` line breaks read as `\n`.
     private static func body(_ rest: Substring) -> Swift::String {
         guard rest.contains(where: { $0 == "\r\n" || $0 == "\r" }) else {
             return Swift::String(rest)
