@@ -1,4 +1,4 @@
-# agentskills-io-agent-skills
+# agent-skills
 
 Use this package when you need to check a skill's `SKILL.md` document, in the format of the Agent Skills specification published at agentskills.io, before you load or publish it. It checks a strict form of the specification: of the frontmatter fields it accepts only the two the specification requires, and it holds the specification's recommended limit of 500 lines as a rule. Import the `Agent Skills` product, whose types live under `AgentSkills`, after the specification's home agentskills.io. Start from `AgentSkills.Document`, and pass the skill's directory name as `expectedName` when you have one.
 

@@ -3,7 +3,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "agentskills-io-agent-skills",
+    name: "agent-skills",
     platforms: [
         .macOS(.v27),
         .iOS(.v27),
