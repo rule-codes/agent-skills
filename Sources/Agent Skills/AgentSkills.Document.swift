@@ -2,20 +2,16 @@ extension AgentSkills {
     public struct Document: Equatable, Sendable {
         public let name: Swift::String
         public let description: Swift::String
+        public let license: Swift::String?
+        public let compatibility: Swift::String?
+        public let metadata: [Swift::String: Swift::String]
+        public let allowedTools: Swift::String?
         public let body: Swift::String
 
         public init(
             source: Swift::String,
-            expectedName: Swift::String? = nil
+            expectedName: Swift::String
         ) throws(Error) {
-            let lineCount = Lines.count(in: source[...])
-            guard lineCount <= Self.maximumLineCount else {
-                throw .tooManyLines(
-                    actual: lineCount,
-                    maximum: Self.maximumLineCount
-                )
-            }
-
             var lines = Lines(source[...])
             guard lines.next() == "---" else {
                 throw .invalidFrontmatter
@@ -23,6 +19,10 @@ extension AgentSkills {
 
             var name: Substring?
             var description: Substring?
+            var license: Substring?
+            var compatibility: Substring?
+            var allowedTools: Substring?
+            var metadata: [Swift::String: Swift::String]?
             var closed = false
             var line = lines.next()
             while let current = line {
@@ -39,42 +39,97 @@ extension AgentSkills {
                 }
 
                 let key = current[..<separator]
-                guard key == "name" || key == "description" else {
-                    throw .invalidField(Swift::String(key))
-                }
-                guard (key == "name" ? name : description) == nil else {
-                    throw .duplicateField(Swift::String(key))
-                }
-
                 let value = Self.trimmingHorizontalWhitespace(
                     current[current.index(after: separator)...]
                 )
-                let field: Substring
-                if value == "|" {
-                    var block = ""
-                    var first = true
-                    line = lines.next()
-                    while let continuation = line, continuation != "---" {
-                        guard continuation.isEmpty || continuation.hasPrefix("  ") else {
+                switch key {
+                case "name", "description", "license", "compatibility", "allowed-tools":
+                    let field: Substring
+                    if value == "|" {
+                        var block = ""
+                        var first = true
+                        line = lines.next()
+                        while let continuation = line, continuation != "---" {
+                            if !continuation.isEmpty, !Self.startsWithWhitespace(continuation) {
+                                break
+                            }
+                            guard continuation.isEmpty || continuation.hasPrefix("  ") else {
+                                throw .invalidFrontmatter
+                            }
+                            if !first { block.append("\n") }
+                            first = false
+                            block.append(contentsOf: continuation.dropFirst(2))
+                            line = lines.next()
+                        }
+                        field = block[...]
+                    } else {
+                        guard !value.isEmpty else {
                             throw .invalidFrontmatter
                         }
-                        if !first { block.append("\n") }
-                        first = false
-                        block.append(contentsOf: continuation.dropFirst(2))
+                        field = Self.unquoting(value)
                         line = lines.next()
                     }
-                    field = block[...]
-                } else {
-                    guard !value.isEmpty else {
-                        throw .invalidFrontmatter
+                    switch key {
+                    case "name":
+                        guard name == nil else { throw .duplicateField("name") }
+                        name = field
+
+                    case "description":
+                        guard description == nil else { throw .duplicateField("description") }
+                        description = field
+
+                    case "license":
+                        guard license == nil else { throw .duplicateField("license") }
+                        license = field
+
+                    case "compatibility":
+                        guard compatibility == nil else { throw .duplicateField("compatibility") }
+                        compatibility = field
+
+                    default:
+                        guard allowedTools == nil else { throw .duplicateField("allowed-tools") }
+                        allowedTools = field
                     }
-                    field = value
+
+                case "metadata":
+                    guard value.isEmpty else { throw .invalidFrontmatter }
+                    guard metadata == nil else { throw .duplicateField("metadata") }
+                    var entries: [Swift::String: Swift::String] = [:]
                     line = lines.next()
-                }
-                if key == "name" {
-                    name = field
-                } else {
-                    description = field
+                    while let entry = line, entry != "---" {
+                        if entry.isEmpty {
+                            line = lines.next()
+                            continue
+                        }
+                        guard Self.startsWithWhitespace(entry) else { break }
+                        let trimmed = Self.trimmingHorizontalWhitespace(entry)
+                        guard
+                            let colon = trimmed.firstIndex(of: ":"),
+                            colon != trimmed.startIndex
+                        else {
+                            throw .invalidFrontmatter
+                        }
+                        let entryKey = Swift::String(
+                            Self.unquoting(
+                                Self.trimmingHorizontalWhitespace(trimmed[..<colon])
+                            )
+                        )
+                        let entryValue = Swift::String(
+                            Self.unquoting(
+                                Self.trimmingHorizontalWhitespace(
+                                    trimmed[trimmed.index(after: colon)...]
+                                )
+                            )
+                        )
+                        guard entries.updateValue(entryValue, forKey: entryKey) == nil else {
+                            throw .duplicateField("metadata.\(entryKey)")
+                        }
+                        line = lines.next()
+                    }
+                    metadata = entries
+
+                default:
+                    throw .invalidField(Swift::String(key))
                 }
             }
 
@@ -90,7 +145,7 @@ extension AgentSkills {
             guard Self.isValid(name: name) else {
                 throw .invalidName(Swift::String(name))
             }
-            if let expectedName, name != expectedName {
+            if name != expectedName {
                 throw .mismatchedName(expected: expectedName, actual: Swift::String(name))
             }
 
@@ -98,30 +153,42 @@ extension AgentSkills {
             guard !normalizedDescription.isEmpty else {
                 throw .descriptionIsEmpty
             }
-            guard normalizedDescription.utf8.count <= 1_024 else {
+            guard normalizedDescription.count <= 1_024 else {
                 throw .descriptionIsTooLong
             }
-            guard
-                !normalizedDescription.contains("<"),
-                !normalizedDescription.contains(">")
-            else {
-                throw .descriptionContainsMarkup
+            if let compatibility {
+                guard !Self.trimmingWhitespace(compatibility).isEmpty else {
+                    throw .compatibilityIsEmpty
+                }
+                guard compatibility.count <= 500 else {
+                    throw .compatibilityIsTooLong
+                }
             }
 
             let rest = lines.start.map { source[$0...] } ?? ""
-            guard !rest.allSatisfy(Self.isWhitespace) else {
-                throw .emptyBody
-            }
-
             self.name = Swift::String(name)
             self.description = Swift::String(normalizedDescription)
+            self.license = license.map { Swift::String($0) }
+            self.compatibility = compatibility.map { Swift::String($0) }
+            self.metadata = metadata ?? [:]
+            self.allowedTools = allowedTools.map { Swift::String($0) }
             self.body = Self.body(rest)
         }
     }
 }
 
 extension AgentSkills.Document {
-    private static let maximumLineCount = 500
+    private static func unquoting(_ value: Substring) -> Substring {
+        guard
+            value.count >= 2,
+            let first = value.first,
+            first == "\"" || first == "'",
+            value.last == first
+        else {
+            return value
+        }
+        return value.dropFirst().dropLast()
+    }
 
     private static func startsWithWhitespace(_ value: Substring) -> Swift::Bool {
         guard let first = value.first else { return false }
@@ -187,16 +254,17 @@ extension AgentSkills.Document {
 
     private static func isValid(name: Substring) -> Swift::Bool {
         guard
-            (1...64).contains(name.utf8.count),
+            (1...64).contains(name.count),
             name.first != "-",
-            name.last != "-"
+            name.last != "-",
+            !name.contains("--")
         else {
             return false
         }
-        return name.utf8.allSatisfy { byte in
-            (97...122).contains(byte)
-                || (48...57).contains(byte)
-                || byte == 45
+        return name.unicodeScalars.allSatisfy { scalar in
+            scalar == "-"
+                || scalar.properties.generalCategory == .lowercaseLetter
+                || scalar.properties.generalCategory == .decimalNumber
         }
     }
 }

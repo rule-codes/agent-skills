@@ -6,232 +6,193 @@ enum `AgentSkills.Document Tests` {}
 extension `AgentSkills.Document Tests` {
     @Suite
     struct Test {
+        typealias Error = AgentSkills.Document.Error
+
+        static func parse(
+            _ source: String,
+            directory: String = "example-skill"
+        ) throws(Error) -> AgentSkills.Document {
+            try AgentSkills.Document(source: source, expectedName: directory)
+        }
+
+        static func skill(_ fields: String, body: String = "# Example\n") -> String {
+            "---\nname: example-skill\n" + fields + "---\n" + body
+        }
+
         @Suite
         struct Unit {
             @Test
-            func `parses canonical scalar metadata`() throws {
-                let document = try AgentSkills.Document(
-                    source: """
-                        ---
-                        name: example-skill
-                        description: Apply when validating an example.
-                        ---
-
-                        # Example
-                        """,
-                    expectedName: "example-skill"
-                )
-
+            func `parses the minimal document`() throws {
+                let document = try Test.parse(Test.skill("description: Apply when validating.\n"))
                 #expect(document.name == "example-skill")
-                #expect(document.description == "Apply when validating an example.")
-                #expect(document.body.contains("# Example"))
+                #expect(document.description == "Apply when validating.")
+                #expect(document.license == nil)
+                #expect(document.compatibility == nil)
+                #expect(document.metadata.isEmpty)
+                #expect(document.allowedTools == nil)
+                #expect(document.body == "# Example\n")
             }
 
             @Test
-            func `parses canonical block description`() throws {
-                let document = try AgentSkills.Document(
-                    source: """
-                        ---
-                        name: example-skill
-                        description: |
-                          First line.
-                          Apply when the second line is relevant.
-                        ---
+            func `parses a block description`() throws {
+                let document = try Test.parse(
+                    Test.skill("description: |\n  First line.\n  Second line.\n")
+                )
+                #expect(document.description == "First line.\nSecond line.")
+            }
 
-                        # Example
+            @Test
+            func `parses every optional field`() throws {
+                let document = try Test.parse(
+                    Test.skill(
                         """
+                        description: Example.
+                        license: Apache-2.0
+                        compatibility: Requires git and jq
+                        metadata:
+                          author: example-org
+                          version: "1.0"
+                        allowed-tools: Bash(git:*) Read
+
+                        """
+                    )
                 )
+                #expect(document.license == "Apache-2.0")
+                #expect(document.compatibility == "Requires git and jq")
+                #expect(document.metadata == ["author": "example-org", "version": "1.0"])
+                #expect(document.allowedTools == "Bash(git:*) Read")
+            }
 
-                #expect(
-                    document.description
-                        == "First line.\nApply when the second line is relevant."
+            @Test
+            func `a block may be followed by another field`() throws {
+                let document = try Test.parse(
+                    Test.skill("description: |\n  First.\n  Second.\nlicense: MIT\n")
                 )
+                #expect(document.description == "First.\nSecond.")
+                #expect(document.license == "MIT")
             }
 
             @Test
-            func `rejects routing metadata`() {
-                #expect(throws: AgentSkills.Document.Error.invalidField("requires")) {
-                    _ = try AgentSkills.Document(
-                        source: """
-                            ---
-                            name: example-skill
-                            description: Example.
-                            requires: another-skill
-                            ---
-                            # Example
-                            """
+            func `accepts a body of any size, markup and none at all`() throws {
+                let long = String(repeating: "line <b>\n", count: 600)
+                _ = try Test.parse(Test.skill("description: Use <example> markup.\n", body: long))
+                _ = try Test.parse(Test.skill("description: Example.\n", body: ""))
+            }
+
+            @Test
+            func `rejects an unknown field`() {
+                #expect(throws: Error.invalidField("requires")) {
+                    _ = try Test.parse(Test.skill("description: Example.\nrequires: another-skill\n"))
+                }
+            }
+
+            @Test
+            func `rejects a name that differs from its directory`() {
+                #expect(throws: Error.mismatchedName(expected: "other", actual: "example-skill")) {
+                    _ = try Test.parse(Test.skill("description: Example.\n"), directory: "other")
+                }
+            }
+
+            @Test(arguments: ["description", "license", "compatibility", "metadata", "allowed-tools"])
+            func `rejects a duplicate field`(_ field: String) {
+                let value = field == "metadata" ? "\n" : " x\n"
+                let fields = "description: d\n" + "\(field):" + value + "\(field):" + value
+                #expect(throws: Error.duplicateField(field)) {
+                    _ = try Test.parse(Test.skill(fields))
+                }
+            }
+
+            @Test
+            func `rejects a duplicate metadata key`() {
+                #expect(throws: Error.duplicateField("metadata.a")) {
+                    _ = try Test.parse(
+                        Test.skill("description: d\nmetadata:\n  a: 1\n  a: 2\n")
                     )
                 }
             }
 
             @Test
-            func `rejects a directory name mismatch`() {
-                #expect(
-                    throws: AgentSkills.Document.Error.mismatchedName(
-                        expected: "expected-skill",
-                        actual: "example-skill"
-                    )
-                ) {
-                    _ = try AgentSkills.Document(
-                        source: """
-                            ---
-                            name: example-skill
-                            description: Example.
-                            ---
-                            # Example
-                            """,
-                        expectedName: "expected-skill"
-                    )
+            func `rejects a missing required field`() {
+                #expect(throws: Error.missingField("description")) {
+                    _ = try Test.parse(Test.skill(""))
                 }
-            }
-
-            @Test
-            func `rejects duplicate metadata`() {
-                #expect(throws: AgentSkills.Document.Error.duplicateField("description")) {
-                    _ = try AgentSkills.Document(
-                        source: """
-                            ---
-                            name: example-skill
-                            description: First.
-                            description: Second.
-                            ---
-                            # Example
-                            """
-                    )
-                }
-            }
-
-            @Test
-            func `rejects missing canonical metadata`() {
-                #expect(throws: AgentSkills.Document.Error.missingField("description")) {
-                    _ = try AgentSkills.Document(
-                        source: """
-                            ---
-                            name: example-skill
-                            ---
-                            # Example
-                            """
-                    )
-                }
-            }
-
-            @Test
-            func `rejects invalid names`() {
-                #expect(throws: AgentSkills.Document.Error.invalidName("Example_Skill")) {
-                    _ = try AgentSkills.Document(
-                        source: """
-                            ---
-                            name: Example_Skill
-                            description: Example.
-                            ---
-                            # Example
-                            """
-                    )
-                }
-            }
-
-            @Test
-            func `rejects markup in the boot description`() {
-                #expect(throws: AgentSkills.Document.Error.descriptionContainsMarkup) {
-                    _ = try AgentSkills.Document(
-                        source: """
-                            ---
-                            name: example-skill
-                            description: Use <example> markup.
-                            ---
-                            # Example
-                            """
-                    )
-                }
-            }
-
-            @Test
-            func `rejects an empty body`() {
-                #expect(throws: AgentSkills.Document.Error.emptyBody) {
-                    _ = try AgentSkills.Document(
-                        source: """
-                            ---
-                            name: example-skill
-                            description: Example.
-                            ---
-
-                            """
-                    )
+                #expect(throws: Error.missingField("name")) {
+                    _ = try Test.parse("---\ndescription: d\n---\n")
                 }
             }
         }
 
         @Suite
         struct `Edge Case` {
-            @Test
-            func `rejects descriptions over the byte limit`() {
-                let description = Swift::String(repeating: "x", count: 1_025)
-                #expect(throws: AgentSkills.Document.Error.descriptionIsTooLong) {
-                    _ = try AgentSkills.Document(
-                        source: """
-                            ---
-                            name: example-skill
-                            description: \(description)
-                            ---
-                            # Example
-                            """
+            @Test(arguments: [
+                "Example_Skill", "Example", "-example", "example-", "example--skill", "ex ample",
+                String(repeating: "a", count: 65),
+            ])
+            func `rejects an invalid name`(_ name: String) {
+                #expect(throws: Error.invalidName(name)) {
+                    _ = try Test.parse(
+                        "---\nname: \(name)\ndescription: d\n---\n",
+                        directory: name
                     )
                 }
             }
 
-            @Test
-            func `normalizes CRLF line endings`() throws {
-                let document = try AgentSkills.Document(
-                    source:
-                        "---\r\nname: example-skill\r\ndescription: Example.\r\n---\r\n# Example\r\n"
-                )
-
-                #expect(document.body == "# Example\n")
+            @Test(arguments: ["a", "example-skill", "a1-b2", "données", String(repeating: "a", count: 64)])
+            func `accepts a valid name`(_ name: String) throws {
+                _ = try Test.parse("---\nname: \(name)\ndescription: d\n---\n", directory: name)
             }
 
             @Test
-            func `rejects a context-heavy skill hub`() {
-                let source =
-                    ([
-                        "---",
-                        "name: example-skill",
-                        "description: Example.",
-                        "---",
-                    ] + Array(repeating: "# Detailed rule", count: 497)).joined(separator: "\n")
-                    + "\n"
-
-                #expect(
-                    throws: AgentSkills.Document.Error.tooManyLines(actual: 501, maximum: 500)
-                ) {
-                    _ = try AgentSkills.Document(source: source)
+            func `counts description characters, not bytes`() throws {
+                let fits = String(repeating: "é", count: 1_024)
+                _ = try Test.parse(Test.skill("description: \(fits)\n"))
+                let over = String(repeating: "x", count: 1_025)
+                #expect(throws: Error.descriptionIsTooLong) {
+                    _ = try Test.parse(Test.skill("description: \(over)\n"))
                 }
             }
-        }
 
-        @Suite
-        struct Integration {
             @Test
-            func `validates a full skill document against its directory name`() throws {
-                let source = """
-                    ---
-                    name: example-skill
-                    description: |
-                      Validates the canonical example.
-                      Apply when the example is relevant.
-                    ---
+            func `a whitespace-only description is empty`() {
+                #expect(throws: Error.descriptionIsEmpty) {
+                    _ = try Test.parse(Test.skill("description: |\n   \n"))
+                }
+            }
 
-                    # Example
-
-                    Body prose with a rule.
-                    """
-
-                let document = try AgentSkills.Document(
-                    source: source,
-                    expectedName: "example-skill"
+            @Test
+            func `compatibility holds 1 to 500 characters`() throws {
+                _ = try Test.parse(
+                    Test.skill("description: d\ncompatibility: \(String(repeating: "x", count: 500))\n")
                 )
+                #expect(throws: Error.compatibilityIsTooLong) {
+                    _ = try Test.parse(
+                        Test.skill("description: d\ncompatibility: \(String(repeating: "x", count: 501))\n")
+                    )
+                }
+                #expect(throws: Error.compatibilityIsEmpty) {
+                    _ = try Test.parse(Test.skill("description: d\ncompatibility: |\n  \n"))
+                }
+            }
 
-                #expect(document.name == "example-skill")
-                #expect(document.body.contains("Body prose with a rule."))
+            @Test(arguments: [
+                "name: example-skill\ndescription: d\n---\n# Example",
+                "---\nname example-skill\ndescription: d\n---\n# Example",
+                "---\n name: example-skill\ndescription: d\n---\n# Example",
+                "---\nname:\ndescription: d\n---\n# Example",
+                "---\nname: example-skill\ndescription: d\n# Example",
+                "---\nname: example-skill\ndescription: d\nmetadata: x\n---\n",
+                "---\nname: example-skill\ndescription: d\nmetadata:\n  : x\n---\n",
+            ])
+            func `malformed frontmatter is rejected`(_ source: String) {
+                #expect(throws: Error.invalidFrontmatter) { _ = try Test.parse(source) }
+            }
+
+            @Test
+            func `normalizes CRLF line endings`() throws {
+                let document = try Test.parse(
+                    "---\r\nname: example-skill\r\ndescription: Example.\r\n---\r\n# Example\r\n"
+                )
+                #expect(document.body == "# Example\n")
             }
         }
     }
