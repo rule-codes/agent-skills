@@ -21,11 +21,6 @@ extension AgentSkills.Document.Lines {
         return text[start..<end]
     }
 
-    static func count(in text: Substring) -> Swift::Int {
-        let breaks = text.count(where: isBreak)
-        return text.last.map(isBreak) == false ? breaks + 1 : breaks
-    }
-
     static func isBreak(_ character: Swift::Character) -> Swift::Bool {
         character == "\n" || character == "\r\n" || character == "\r"
     }

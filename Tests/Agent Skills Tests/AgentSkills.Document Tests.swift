@@ -143,6 +143,12 @@ extension `AgentSkills.Document Tests` {
             }
 
             @Test
+            func `a document that ends at its closing line has an empty body`() throws {
+                let document = try Test.parse("---\nname: example-skill\ndescription: d\n---")
+                #expect(document.body.isEmpty)
+            }
+
+            @Test
             func `counts description characters, not bytes`() throws {
                 let fits = String(repeating: "é", count: 1_024)
                 _ = try Test.parse(Test.skill("description: \(fits)\n"))

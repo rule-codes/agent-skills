@@ -12,7 +12,7 @@ extension AgentSkills {
             source: Swift::String,
             expectedName: Swift::String
         ) throws(Error) {
-            var lines = Lines(source[...])
+            var lines = Lines(Substring(source))
             guard lines.next() == "---" else {
                 throw .invalidFrontmatter
             }
@@ -61,7 +61,7 @@ extension AgentSkills {
                             block.append(contentsOf: continuation.dropFirst(2))
                             line = lines.next()
                         }
-                        field = block[...]
+                        field = Substring(block)
                     } else {
                         guard !value.isEmpty else {
                             throw .invalidFrontmatter
@@ -268,3 +268,5 @@ extension AgentSkills.Document {
         }
     }
 }
+
+extension AgentSkills.Document: Swift.Hashable {}

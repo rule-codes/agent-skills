@@ -1,5 +1,5 @@
 extension AgentSkills.Document {
-    public enum Error: Swift::Error, Equatable, Sendable {
+    public enum Error: Swift::Error, Equatable {
         case compatibilityIsEmpty
         case compatibilityIsTooLong
         case descriptionIsEmpty
@@ -48,3 +48,5 @@ extension AgentSkills.Document.Error: CustomStringConvertible {
         }
     }
 }
+
+extension AgentSkills.Document.Error: Swift.Hashable {}
