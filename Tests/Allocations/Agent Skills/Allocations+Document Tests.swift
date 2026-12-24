@@ -15,10 +15,10 @@
             The body of the skill.
             """
 
-        // CEILING: A canonical document keeps its name inline and makes its description and its body: two allocations.
+        // CEILING: rule-codes/yaml reads the front matter and makes its events and strings: 53 allocations on Linux.
         @Test
         func `AgentSkills.Document.init(source:expectedName:) parses a canonical document`() {
-            Self.record("AgentSkills.Document.init(source:expectedName:)", expected: 2) {
+            Self.record("AgentSkills.Document.init(source:expectedName:)", expected: 53) {
                 do throws(AgentSkills.Document.Error) {
                     Benchmark.consume(try AgentSkills.Document(source: Self.skill, expectedName: "example-skill"))
                 } catch {}

@@ -79,6 +79,24 @@ extension `AgentSkills.Document Tests` {
                 _ = try Test.parse(Test.skill("description: Example.\n", body: ""))
             }
 
+            @Test(arguments: [
+                ("description: >\n  First line.\n  Second line.\n", "First line. Second line."),
+                ("description: >-\n  First line.\n  Second line.\n", "First line. Second line."),
+                ("description: |-\n  First line.\n  Second line.\n", "First line.\nSecond line."),
+                ("description: First line.\n  Second line.\n", "First line. Second line."),
+                ("# A comment.\ndescription: Example.\n", "Example."),
+            ])
+            func `reads each YAML form of a description`(_ fields: String, _ expected: String) throws {
+                let document = try Test.parse(Test.skill(fields))
+                #expect(document.description == expected)
+            }
+
+            @Test
+            func `reads a flow mapping of metadata`() throws {
+                let document = try Test.parse(Test.skill("description: d\nmetadata: {author: x}\n"))
+                #expect(document.metadata == ["author": "x"])
+            }
+
             @Test
             func `rejects an unknown field`() {
                 #expect(throws: Error.invalidField("requires")) {

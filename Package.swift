@@ -14,9 +14,15 @@ let package = Package(
     products: [
         .library(name: "Agent Skills", targets: ["Agent Skills"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/rule-codes/yaml", branch: "main")
+    ],
     targets: [
         .target(
-            name: "Agent Skills"
+            name: "Agent Skills",
+            dependencies: [
+                .product(name: "YAML", package: "yaml")
+            ]
         ),
         .testTarget(
             name: "Agent Skills Tests",
