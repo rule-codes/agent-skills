@@ -98,6 +98,15 @@ extension `AgentSkills.Document Tests` {
             }
 
             @Test
+            func `an alias reads as the text of its anchor`() throws {
+                let document = try Test.parse(
+                    Test.skill("description: &text Example.\nlicense: *text\nmetadata:\n  *text : *text\n")
+                )
+                #expect(document.license == "Example.")
+                #expect(document.metadata == ["Example.": "Example."])
+            }
+
+            @Test
             func `rejects an unknown field`() {
                 #expect(throws: Error.invalidField("requires")) {
                     _ = try Test.parse(Test.skill("description: Example.\nrequires: another-skill\n"))
@@ -117,6 +126,13 @@ extension `AgentSkills.Document Tests` {
                 let fields = "description: d\n" + "\(field):" + value + "\(field):" + value
                 #expect(throws: Error.duplicateField(field)) {
                     _ = try Test.parse(Test.skill(fields))
+                }
+            }
+
+            @Test
+            func `rejects a second name`() {
+                #expect(throws: Error.duplicateField("name")) {
+                    _ = try Test.parse(Test.skill("name: example-skill\ndescription: d\n"))
                 }
             }
 
@@ -209,6 +225,58 @@ extension `AgentSkills.Document Tests` {
             ])
             func `malformed frontmatter is rejected`(_ source: String) {
                 #expect(throws: Error.invalidFrontmatter) { _ = try Test.parse(source) }
+            }
+
+            @Test(arguments: [
+                "---\n- name\n---\n",
+                "---\n[name]: example-skill\n---\n",
+                "---\nname: [example-skill]\n---\n",
+                "---\nname: \"example-skill\n---\n",
+                "---\nname: example-skill\ndescription: d\n...\n--- \nlicense: x\n---\n",
+                "---\nname: example-skill\ndescription: d\nmetadata: [x]\n---\n",
+                "---\nname: example-skill\ndescription: d\nmetadata:\n  a: [x]\n---\n",
+                "---\nname: example-skill\ndescription: d\nmetadata:\n  [a]: x\n---\n",
+                "",
+                "---",
+            ])
+            func `frontmatter that is not one mapping of texts is rejected`(_ source: String) {
+                #expect(throws: Error.invalidFrontmatter) { _ = try Test.parse(source) }
+            }
+
+            @Test(arguments: ["---\n---\n", "---\n# A comment.\n---\n"])
+            func `frontmatter without a field misses its name`(_ source: String) {
+                #expect(throws: Error.missingField("name")) { _ = try Test.parse(source) }
+            }
+
+            @Test
+            func `an empty text is a field when it is quoted`() throws {
+                let document = try Test.parse(
+                    Test.skill("description: d\nlicense: ''\nmetadata:\n  '': x\n")
+                )
+                #expect(document.license?.isEmpty == true)
+                #expect(document.metadata == ["": "x"])
+            }
+
+            @Test
+            func `a description keeps no whitespace at its ends`() throws {
+                let document = try Test.parse(
+                    Test.skill("description: \" \\t\\n\\rAn example.\\r\\n \"\n")
+                )
+                #expect(document.description == "An example.")
+            }
+
+            @Test
+            func `normalizes CR line endings`() throws {
+                let document = try Test.parse(
+                    "---\rname: example-skill\rdescription: d\r---\r# Example\r\rText"
+                )
+                #expect(document.body == "# Example\n\nText")
+            }
+
+            @Test
+            func `normalizes a body of empty CRLF lines`() throws {
+                let document = try Test.parse(Test.skill("description: d\n", body: "\r\n\r\n"))
+                #expect(document.body == "\n\n")
             }
 
             @Test

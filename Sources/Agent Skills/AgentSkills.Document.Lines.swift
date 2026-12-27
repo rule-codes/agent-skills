@@ -1,24 +1,24 @@
 extension AgentSkills.Document {
     struct Lines: IteratorProtocol {
-        let text: Substring
-        private(set) var start: Swift::String.Index?
+        private(set) var rest: Substring?
 
         init(_ text: Substring) {
-            self.text = text
-            self.start = text.startIndex
+            self.rest = text
         }
     }
 }
 
 extension AgentSkills.Document.Lines {
     mutating func next() -> Substring? {
-        guard let start else { return nil }
-        guard let end = text[start...].firstIndex(where: Self.isBreak) else {
-            self.start = nil
-            return text[start...]
-        }
-        self.start = text.index(after: end)
-        return text[start..<end]
+        guard let rest else { return nil }
+        let tail = rest.drop { !Self.isBreak($0) }
+        let line = Self.text(from: rest, to: tail)
+        self.rest = tail.isEmpty ? nil : tail.dropFirst()
+        return line
+    }
+
+    static func text(from rest: Substring, to tail: Substring) -> Substring {
+        rest[..<tail.startIndex]
     }
 
     static func isBreak(_ character: Swift::Character) -> Swift::Bool {

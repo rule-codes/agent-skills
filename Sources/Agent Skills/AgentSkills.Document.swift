@@ -13,14 +13,14 @@ extension AgentSkills {
             expectedName: Swift::String
         ) throws(Error) {
             var lines = Lines(Substring(source))
-            guard lines.next() == "---", let opened = lines.start else {
+            guard lines.next() == "---", let opened = lines.rest else {
                 throw .invalidFrontmatter
             }
 
-            var closed: Swift::String.Index?
-            while let start = lines.start, let line = lines.next() {
+            var closed: Substring?
+            while let rest = lines.rest, let line = lines.next() {
                 if line == "---" {
-                    closed = start
+                    closed = rest
                     break
                 }
             }
@@ -28,7 +28,7 @@ extension AgentSkills {
                 throw .invalidFrontmatter
             }
 
-            let frontmatter = try Frontmatter(Swift::String(source[opened..<closed]))
+            let frontmatter = try Frontmatter(Swift::String(Lines.text(from: opened, to: closed)))
             let name = frontmatter.name
             let description = frontmatter.description
             let compatibility = frontmatter.compatibility
@@ -62,14 +62,13 @@ extension AgentSkills {
                 }
             }
 
-            let rest = lines.start.map { source[$0...] } ?? ""
             self.name = name
             self.description = Swift::String(normalizedDescription)
             self.license = frontmatter.license
             self.compatibility = compatibility
             self.metadata = frontmatter.metadata ?? [:]
             self.allowedTools = frontmatter.allowedTools
-            self.body = Self.body(rest)
+            self.body = Self.body(lines.rest ?? "")
         }
     }
 }
@@ -78,17 +77,11 @@ extension AgentSkills.Document {
     private static func trimmingWhitespace(
         _ value: Substring
     ) -> Substring {
-        var start = value.startIndex
-        var end = value.endIndex
-        while start != end, isWhitespace(value[start]) {
-            start = value.index(after: start)
+        var trimmed = value.drop(while: isWhitespace)
+        while let last = trimmed.last, isWhitespace(last) {
+            _ = trimmed.popLast()
         }
-        while start != end {
-            let preceding = value.index(before: end)
-            guard isWhitespace(value[preceding]) else { break }
-            end = preceding
-        }
-        return value[start..<end]
+        return trimmed
     }
 
     private static func body(_ rest: Substring) -> Swift::String {

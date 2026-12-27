@@ -1,0 +1,9 @@
+[
+  {
+    "place": "Sources/Agent Skills/AgentSkills.Document.Lines.swift text index",
+    "digest": "3c12614b0933aa0c-e9e774b7f83d5ef9",
+    "claim": "safe",
+    "reason": "tail is always a later part of the same text as rest, so its start lies within rest. next() makes it with rest.drop, and Document.init takes both from the property rest of one Lines, the second after more calls of next(), which only ever drops from the front.",
+    "writer": 10030
+  }
+]

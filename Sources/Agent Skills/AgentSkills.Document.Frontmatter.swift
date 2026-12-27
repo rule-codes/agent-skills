@@ -17,17 +17,8 @@ extension AgentSkills.Document {
                 throw .invalidFrontmatter
             }
             var cursor = Cursor(stream)
-            guard case .streamStart = cursor.next() else { throw .invalidFrontmatter }
-            switch cursor.next() {
-            case .streamEnd:
-                return
-
-            case .documentStart:
-                break
-
-            default:
-                throw .invalidFrontmatter
-            }
+            _ = cursor.next()
+            guard case .documentStart = cursor.next() else { return }
             guard case .mappingStart = cursor.next() else { throw .invalidFrontmatter }
             while true {
                 let event = cursor.next()
